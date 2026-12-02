@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>靜態二維碼生成器</title>
+  <script src="https://unpkg.com/qr-code-styling@1.6.0-rc.1/lib/qr-code-styling.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0f2f5; margin: 0; padding: 30px 15px; display: flex; justify-content: center; }
+    .container { background: #fff; border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); max-width: 820px; width: 100%; display: flex; flex-wrap: wrap; overflow: hidden; }
+    .controls { flex: 1; min-width: 320px; padding: 28px; border-right: 1px solid #eee; }
+    .preview { width: 340px; padding: 28px; background: #fafbfc; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    h2 { margin: 0 0 20px; font-size: 20px; color: #1f2329; }
+    .group { margin-bottom: 16px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #4e5969; margin-bottom: 6px; }
+    input[type="text"], select { width: 100%; padding: 9px 12px; border: 1px solid #d9d9d9; border-radius: 8px; font-size: 14px; outline: none; }
+    input[type="text"]:focus, select:focus { border-color: #1677ff; }
+    .row { display: flex; gap: 12px; }
+    .row > div { flex: 1; }
+    input[type="color"] { width: 100%; height: 38px; border: 1px solid #d9d9d9; border-radius: 8px; padding: 2px; cursor: pointer; background: #fff; }
+    input[type="file"] { font-size: 13px; width: 100%; }
+    #canvas-box { background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); margin-bottom: 20px; min-height: 272px; display: flex; align-items: center; justify-content: center; }
+    .btn-group { display: flex; gap: 10px; width: 100%; }
+    button { flex: 1; padding: 10px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .btn-png { background: #1677ff; color: #fff; }
+    .btn-png:hover { background: #0958d9; }
+    .btn-svg { background: #e6f4ff; color: #1677ff; }
+    .btn-svg:hover { background: #bae0ff; }
+    .btn-clear { margin-top: 6px; padding: 4px 8px; font-size: 12px; background: #f5f5f5; color: #666; width: auto; flex: none; border: none; border-radius: 4px; cursor: pointer; }
+    .tip { font-size: 12px; color: #86909c; margin-top: 14px; text-align: center; line-height: 1.5; }
+    .error { color: #ff4d4f; font-size: 12px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="controls">
+      <h2>靜態二維碼定制器</h2>
+
+      <div class="group">
+        <label>網址或文本內容</label>
+        <input type="text" id="qr-text" value="https://example.com" placeholder="輸入網址或任意文字..." oninput="updateQR()">
+        <div class="error" id="text-error"></div>
+      </div>
+
+      <div class="row group">
+        <div>
+          <label>碼點形狀（Dots）</label>
+          <select id="dot-style" onchange="updateQR()">
+            <option value="square">經典方塊</option>
+            <option value="rounded" selected>圓角方塊</option>
+            <option value="dots">圓點</option>
+            <option value="classy">優雅菱角</option>
+            <option value="classy-rounded">圓潤菱角</option>
+            <option value="extra-rounded">超圓潤液態</option>
+          </select>
+        </div>
+        <div>
+          <label>定位眼外框（Corners）</label>
+          <select id="corner-style" onchange="updateQR()">
+            <option value="square">直角方塊</option>
+            <option value="extra-rounded" selected>圓角矩形</option>
+            <option value="dot">圓形</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row group">
+        <div>
+          <label>前景色（碼點顏色）</label>
+          <input type="color" id="dot-color" value="#1f2329" oninput="updateQR()">
+        </div>
+        <div>
+          <label>定位眼顏色</label>
+          <input type="color" id="corner-color" value="#1677ff" oninput="updateQR()">
+        </div>
+        <div>
+          <label>背景顏色</label>
+          <input type="color" id="bg-color" value="#ffffff" oninput="updateQR()">
+        </div>
+      </div>
+
+      <div class="group">
+        <label>中心 Logo 圖片（可選，自動留白防遮擋）</label>
+        <input type="file" id="logo-input" accept="image/*,image/svg+xml" onchange="handleLogo(event)">
+        <button class="btn-clear" onclick="clearLogo()">移除 Logo</button>
+      </div>
+
+      <div class="group">
+        <label>導出尺寸（像素）</label>
+        <select id="qr-size">
+          <option value="300">300 × 300（適合網頁/屏幕）</option>
+          <option value="600" selected>600 × 600（高清通用）</option>
+          <option value="1200">1200 × 1200（印刷級高清）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="preview">
+      <div id="canvas-box"></div>
+      <div class="btn-group">
+        <button class="btn-png" onclick="downloadQR('png')">下載 PNG</button>
+        <button class="btn-svg" onclick="downloadQR('svg')">下載 SVG 矢量</button>
+      </div>
+      <div class="tip">所有數據均在本地瀏覽器實時生成<br>永久有效 · 零廣告 · 保護私隱</div>
+    </div>
+  </div>
+
+  <script>
+    let logoDataUrl = "";
+    let qrCode = null;
+
+    // 初始化
+    function initQR() {
+      qrCode = new QRCodeStyling({
+        width: 240,
+        height: 240,
+        type: "canvas",
+        data: "https://example.com",
+        image: "",
+        dotsOptions: { color: "#1f2329", type: "rounded" },
+        cornersSquareOptions: { color: "#1677ff", type: "extra-rounded" },
+        cornersDotOptions: { color: "#1677ff", type: "dot" },
+        backgroundOptions: { color: "#ffffff" },
+        imageOptions: { crossOrigin: "anonymous", margin: 8, imageSize: 0.3 },
+        qrOptions: { errorCorrectionLevel: "H" }
+      });
+      qrCode.append(document.getElementById("canvas-box"));
+    }
+
+    initQR();
+
+    function updateQR() {
+      const text = document.getElementById("qr-text").value.trim();
+      const errorEl = document.getElementById("text-error");
+
+      if (!text) {
+        errorEl.textContent = "请输入网址或文本内容";
+        return;
+      }
+      errorEl.textContent = "";
+
+      const dotType = document.getElementById("dot-style").value;
+      const cornerType = document.getElementById("corner-style").value;
+      const dotColor = document.getElementById("dot-color").value;
+      const cornerColor = document.getElementById("corner-color").value;
+      const bgColor = document.getElementById("bg-color").value;
+
+      qrCode.update({
+        data: text,
+        image: logoDataUrl,
+        dotsOptions: { color: dotColor, type: dotType },
+        cornersSquareOptions: { color: cornerColor, type: cornerType },
+        cornersDotOptions: { color: cornerColor, type: cornerType === "dot" ? "dot" : "square" },
+        backgroundOptions: { color: bgColor }
+      });
+    }
+
+    function handleLogo(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      // 限制文件大小（2MB）
+      if (file.size > 2 * 1024 * 1024) {
+        alert("Logo 图片不能超过 2MB");
+        e.target.value = "";
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        logoDataUrl = event.target.result;
+        updateQR();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearLogo() {
+      logoDataUrl = "";
+      document.getElementById("logo-input").value = "";
+      updateQR();
+    }
+
+    // 修复：先下载完成后再恢复预览尺寸
+    async function downloadQR(ext) {
+  const text = document.getElementById("qr-text").value.trim();
+  if (!text) { alert("请先输入内容"); return; }
+
+  const size = parseInt(document.getElementById("qr-size").value, 10);
+
+  // 创建一个临时实例专门用于导出，不影响预览
+  const exportQR = new QRCodeStyling({
+    width: size,
+    height: size,
+    type: ext === 'svg' ? 'svg' : 'canvas',
+    data: text,
+    image: logoDataUrl,
+    dotsOptions: { color: document.getElementById("dot-color").value, type: document.getElementById("dot-style").value },
+    cornersSquareOptions: { color: document.getElementById("corner-color").value, type: document.getElementById("corner-style").value },
+    cornersDotOptions: { color: document.getElementById("corner-color").value, type: "dot" },
+    backgroundOptions: { color: document.getElementById("bg-color").value },
+    imageOptions: { crossOrigin: "anonymous", margin: 8, imageSize: 0.3 },
+    qrOptions: { errorCorrectionLevel: "H" }
+  });
+
+  const data = await exportQR.getRawData(ext);
+  const url = URL.createObjectURL(data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `static-qrcode.${ext}`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+  </script>
+</body>
+</html>
